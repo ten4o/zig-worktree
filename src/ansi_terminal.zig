@@ -82,8 +82,8 @@ fn detectSizePosix(handle: std.fs.File.Handle) !TermSize {
         return std.posix.unexpectedErrno(@enumFromInt(err));
     }
     return .{
-        .width = size.col,
-        .height = size.row,
+        .width = size.ws_col,
+        .height = size.ws_row,
     };
 }
 

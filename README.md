@@ -5,7 +5,7 @@ This is a toy project that I play with. Its main purpose is to help me learn [Zi
 It's been tried and somewhat works in Linux, MacOS and Windows 10.
 
 To build it you need:
- - zig version [0.11.0](https://ziglang.org/download) or newer
+ - zig version [0.13.0](https://ziglang.org/download) ~~or newer~~
  - [libgit2](https://github.com/libgit2/libgit2).
  	- on Linux - use you package manager
     - on MacOS - `brew install libgit2`

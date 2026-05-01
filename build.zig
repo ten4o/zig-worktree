@@ -5,8 +5,8 @@ pub fn build(b: *std.Build) void {
     comptime {
         const current_zig = builtin.zig_version;
         const min_zig = std.SemanticVersion.parse("0.13.0") catch unreachable; // Merge pull request #16446 from MasterQ32/buildsystem_rename_orgy
-        if (current_zig.order(min_zig) == .lt) {
-            @compileError(std.fmt.comptimePrint("Your Zig version v{} does not meet the minimum build requirement of v{}", .{ current_zig, min_zig }));
+        if (current_zig.order(min_zig) != .eq) {
+            @compileError(std.fmt.comptimePrint("Your Zig version v{} is not v{} which is the required version.", .{ current_zig, min_zig }));
         }
     }
 

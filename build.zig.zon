@@ -1,0 +1,25 @@
+.{
+    // It is redundant to include "zig" in this name because it is already
+    // within the Zig package namespace.
+    .name = .worktree,
+    // This is a [Semantic Version](https://semver.org/).
+    .version = "0.15.2",
+    // Together with name, this represents a globally unique package identifier.
+    //
+
+    .fingerprint = 0x803b10ba5ee9a9f7, // Changing this has security and trust implications.
+
+    .minimum_zig_version = "0.15.2",
+
+    .dependencies = .{
+        // See `zig fetch --save <url>` for a command-line interface for adding dependencies.
+    },
+
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "LICENSE",
+        "README.md"
+    },
+}

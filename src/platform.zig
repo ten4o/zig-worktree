@@ -8,4 +8,11 @@ const platform = switch (builtin.target.os.tag) {
     },
 };
 
-pub usingnamespace platform;
+pub const TermAttr = platform.TermAttr;
+
+pub const constants = platform.constants;
+
+pub const uncookStdout = platform.uncookStdout;
+pub const uncookStdin = platform.uncookStdin;
+pub const restoreStdout = platform.restoreStdout;
+pub const restoreStdin = platform.restoreStdin;

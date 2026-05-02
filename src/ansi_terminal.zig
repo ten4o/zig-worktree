@@ -12,20 +12,18 @@ const TermSize = struct {
 pub const AnsiTerminal = struct {
     const Self = @This();
     size: TermSize,
-    stdin: std.fs.File.Reader,
-    stdout: std.fs.File.Writer,
+    stdin: std.fs.File,
+    stdout: std.fs.File,
     tty_state: platform.TermAttr,
 
     pub fn init() !Self {
-        const stdin_file = std.io.getStdIn();
-        const stdout_file = std.io.getStdOut();
-        const stdout = stdout_file.writer();
-        const stdin = stdin_file.reader();
-        const tsize = try detectSize(stdout_file);
+        const stdin = std.fs.File.stdin();
+        const stdout = std.fs.File.stdout();
+        const tsize = try detectSize(stdout);
 
         var tty_state: platform.TermAttr = undefined;
-        try platform.uncookStdout(stdout_file.handle, &tty_state);
-        try platform.uncookStdin(stdin_file.handle, &tty_state);
+        try platform.uncookStdout(stdout.handle, &tty_state);
+        try platform.uncookStdin(stdin.handle, &tty_state);
         _ = try stdout.write(ansi.ENTER_SCREEN);
 
         // TODO: check COLORTERM
@@ -38,8 +36,8 @@ pub const AnsiTerminal = struct {
         };
     }
     pub fn deinit(self: *Self) void {
-        platform.restoreStdout(self.stdout.context.handle, self.tty_state) catch unreachable;
-        platform.restoreStdin(self.stdin.context.handle, self.tty_state) catch unreachable;
+        platform.restoreStdout(self.stdout.handle, self.tty_state) catch unreachable;
+        platform.restoreStdin(self.stdin.handle, self.tty_state) catch unreachable;
         _ = self.stdout.write(ansi.EXIT_SCREEN) catch unreachable;
     }
 
@@ -48,7 +46,7 @@ pub const AnsiTerminal = struct {
             if (builtin.target.os.tag == .windows) {
                 break :val 1;
             } else {
-                var pollfds = [_]std.posix.pollfd{.{ .fd = self.stdin.context.handle, .events = 1, .revents = 0 }};
+                var pollfds = [_]std.posix.pollfd{.{ .fd = self.stdin.handle, .events = 1, .revents = 0 }};
                 break :val try std.posix.poll(&pollfds, -1);
             }
         };
@@ -82,8 +80,8 @@ fn detectSizePosix(handle: std.fs.File.Handle) !TermSize {
         return std.posix.unexpectedErrno(@enumFromInt(err));
     }
     return .{
-        .width = size.ws_col,
-        .height = size.ws_row,
+        .width = size.col,
+        .height = size.row,
     };
 }
 
@@ -115,6 +113,7 @@ fn detectSizeUgly() !TermSize {
 }
 
 fn detectSizeWindows(stdout_file: std.fs.File) !TermSize {
+    var buf: [256]u8 = undefined;
     var info: std.os.windows.CONSOLE_SCREEN_BUFFER_INFO = undefined;
     const res = std.os.windows.kernel32.GetConsoleScreenBufferInfo(stdout_file.handle, &info);
     if (res > 0) {
@@ -126,7 +125,7 @@ fn detectSizeWindows(stdout_file: std.fs.File) !TermSize {
         };
     }
     const err = std.os.windows.kernel32.GetLastError();
-    const stdout = stdout_file.writer();
+    var stdout = stdout_file.writer(&buf).interface;
     try stdout.print("console buf info error {}\n", .{err});
     return error.AccessDenied;
 }

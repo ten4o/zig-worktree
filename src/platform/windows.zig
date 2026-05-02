@@ -5,11 +5,10 @@ pub const TermAttr = struct {
     stdin: DWORD,
 };
 
-pub extern "kernel32" fn SetConsoleMode(in_hConsoleHandle: HANDLE, in_lpMode: DWORD) callconv(WINAPI) BOOL;
+pub extern "kernel32" fn SetConsoleMode(in_hConsoleHandle: HANDLE, in_lpMode: DWORD) callconv(.winapi) BOOL;
 
 const HANDLE = std.os.windows.HANDLE;
 const DWORD = std.os.windows.DWORD;
-const WINAPI = std.os.windows.WINAPI;
 const BOOL = std.os.windows.BOOL;
 
 const ENABLE_LINE_INPUT = 2;
@@ -42,5 +41,4 @@ pub fn restoreStdin(handle: std.fs.File.Handle, prev_state: TermAttr) !void {
     const res = SetConsoleMode(handle, prev_state.stdin);
     _ = res;
 }
-
 

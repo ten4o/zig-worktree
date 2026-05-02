@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 
 pub const constants = switch (builtin.target.os.tag) {
     .windows => unreachable,
-    .linux => std.os.linux,
+    .linux => std.posix,
     .freebsd, .openbsd, .netbsd, .macos => std.c,
     else => {
         @compileError("Platform is not supported!");

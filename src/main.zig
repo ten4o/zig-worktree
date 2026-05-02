@@ -51,7 +51,7 @@ const App = struct {
     fn init(allocator: Allocator, term: *AnsiTerminal) App {
         return .{
             .allocator = allocator,
-            .stderr = std.io.getStdErr(),
+            .stderr = std.fs.File.stderr(),
             .repo = .{ .allocator = allocator },
             .wt_list = undefined, // see open()
             .main_sb = undefined, // see open()
@@ -136,6 +136,7 @@ const App = struct {
     }
 
     fn handleMainSb(self: *Self, key: u8) !u8 {
+        var errbuf: [1024]u8 = undefined;
         try self.main_sb.onKeyDown(key, self.term.stdout);
         switch (key) {
             KEY_BIND.QUIT => {
@@ -172,7 +173,8 @@ const App = struct {
                                 try self.main_sb.box.clear(self.term.stdout);
                                 self.main_sb.deleteSelected();
                             } else |err| {
-                                try self.stderr.writer().print("error {}\n", .{err});
+                                var iostderr = self.stderr.writer(&errbuf).interface;
+                                try iostderr.print("error {}\n", .{err});
                             }
                         }
                         try self.main_sb.draw(self.term.stdout);
@@ -208,7 +210,7 @@ const App = struct {
                         const worktree_name = try deriveWorktreeName(self.allocator, branch_name);
                         defer self.allocator.free(worktree_name);
 
-                        const path = try std.fmt.allocPrintZ(self.allocator, "../{s}", .{worktree_name});
+                        const path = try std.fmt.allocPrintSentinel(self.allocator, "../{s}", .{worktree_name}, 0);
                         defer self.allocator.free(path);
 
                         const newwt = try self.repo.addWorktree(worktree_name, branch_name, path);
@@ -288,12 +290,12 @@ const WorktreeList = struct {
         for (self.str_list.items) |item| {
             self.allocator.free(item);
         }
-        self.str_list.deinit();
+        self.str_list.deinit(self.allocator);
 
         for (self.list.items) |*item| {
             item.deinit();
         }
-        self.list.deinit();
+        self.list.deinit(self.allocator);
     }
 
     fn findByBranchName(self: Self, name: []const u8) ?*git2.GitWorktree {
@@ -311,8 +313,8 @@ const WorktreeList = struct {
     fn appendOne(self: *Self, wt: git2.GitWorktree) !void {
         const width = @max(wt.path.len, self.max_path_width + 1);
         const as_text = try formatWorktree(self.allocator, wt, width);
-        try self.str_list.append(as_text);
-        try self.list.append(wt);
+        try self.str_list.append(self.allocator, as_text);
+        try self.list.append(self.allocator, wt);
     }
 
     fn isEmpty(model: *select_box.SBModel) bool {

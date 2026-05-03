@@ -47,3 +47,20 @@ pub const Color = struct {
         bright_white = 15,
     };
 };
+
+pub const Key = enum(u8) {
+    UNKNOWN = 0,
+    TAB = 0x08,
+    ENTER = 0x0d,
+    ESC = 0x1b,
+    BACKSPACE = 0x7f,
+    _,
+};
+
+pub fn parseInput(ibuf: []const u8) Key {
+    if (ibuf.len == 1) {
+        return @enumFromInt(ibuf[0]);
+    }
+    return .UNKNOWN;
+}
+

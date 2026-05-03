@@ -6,3 +6,4 @@ pub const SELECT2 = 13;
 pub const DOWN = 'j';
 pub const UP = 'k';
 pub const REMOTE_TOGGLE = 'r';
+pub const SEARCH = '/';

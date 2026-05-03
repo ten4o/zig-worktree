@@ -6,6 +6,7 @@ const Allocator = std.mem.Allocator;
 const ansi = @import("ansi_codes.zig");
 const AnsiBuffer = @import("ansi_buffer.zig").AnsiBuffer;
 const AnsiTerminal = @import("ansi_terminal.zig").AnsiTerminal;
+const InputField = @import("input_field.zig").InputField;
 const StringArrayList = std.ArrayList([]const u8);
 const SelectBox = select_box.SelectBox;
 const StringSliceModel = select_box.StringSliceModel;
@@ -31,7 +32,7 @@ pub fn main() !u8 {
 
 const App = struct {
     const Self = @This();
-    const Focus = enum { MAIN_SB, BRANCH_SB };
+    const Focus = enum { MAIN_SB, BRANCH_SB, SEARCH_INPUT };
 
     allocator: Allocator,
     stderr: std.fs.File,
@@ -40,6 +41,7 @@ const App = struct {
     main_sb: SelectBox,
     term: *AnsiTerminal,
     focus: Focus,
+    prev_focus: Focus,
     branch_sb: ?SelectBox,
     branch_list: ?[][]const u8,
     br_sb_model: ?StringSliceModel,
@@ -47,6 +49,7 @@ const App = struct {
     remote_bl: bool = false,
     width: u16 = undefined,
     left: u16 = undefined,
+    search_input: InputField,
 
     fn init(allocator: Allocator, term: *AnsiTerminal) App {
         return .{
@@ -57,9 +60,11 @@ const App = struct {
             .main_sb = undefined, // see open()
             .term = term,
             .focus = .MAIN_SB,
+            .prev_focus = .MAIN_SB,
             .branch_sb = null,
             .branch_list = null,
             .br_sb_model = null,
+            .search_input = InputField.init(),
         };
     }
 
@@ -100,14 +105,24 @@ const App = struct {
             @intCast(self.term.size.width - 2);
     }
 
+    fn debugPrint(self: Self, comptime fmt: []const u8, args: anytype) !void {
+        var buf2: [256]u8 = undefined;
+        var abuf = AnsiBuffer(256).init();
+        abuf.cursorPos(5, 5);
+        abuf.concat( try std.fmt.bufPrint(&buf2, fmt, args) ); 
+        _ = try self.term.stdout.write(abuf.toSlice());
+    }
+
     fn eventLoop(self: *Self) !void {
         try self.main_sb.draw(self.term.stdout);
 
         var buf: [32]u8 = undefined;
         while (true) {
             const bread = try self.term.read(&buf);
-            //try self.term.stdout.print("{} {x} {x} {x}\n", .{bread, buf[0], buf[1], buf[2]});
 
+            // try self.debugPrint("[{d}]{x} {x} {x}", .{bread, buf[0], buf[1], buf[2]}); 
+
+            const key = ansi.parseInput(buf[0..bread]);
             if (buf[0] == 0x1b) {
                 if (bread == 1) {
                     // ESC acts like QUIT
@@ -129,6 +144,28 @@ const App = struct {
                         self.focus = .MAIN_SB;
                         try self.branch_sb.?.box.clear(self.term.stdout);
                         try self.main_sb.draw(self.term.stdout);
+                    }
+                },
+                .SEARCH_INPUT => {
+                    const rc = try self.search_input.onKeyDown(key, self.term.stdout);
+                    if (rc == .CANCEL) {
+                        try self.search_input.undraw(self.term.stdout);
+                        self.focus = self.prev_focus;
+                    } else 
+                    if (rc == .COMMIT) {
+                        self.focus = self.prev_focus;
+                        try self.search_input.undraw(self.term.stdout);
+                        const inp = self.search_input.getInput();
+
+                        if (self.branch_sb.?.model.find(inp)) |indx| {
+                            self.branch_sb.?.selectByIndex(indx);
+                            try self.branch_sb.?.draw(self.term.stdout);
+                        } else {
+                            const dialog_top = self.branch_sb.?.box.top + self.branch_sb.?.box.height - 2;
+                            const dialog_left = self.branch_sb.?.box.left + 2;
+                            const text = "String not found";
+                            try statusMessage(dialog_top, dialog_left, text, self.term.stdout);
+                        }
                     }
                 },
             }
@@ -224,6 +261,14 @@ const App = struct {
                 self.remote_bl = if (self.remote_bl) false else true;
                 try self.showBranchSelectBox(self.remote_bl);
             },
+            KEY_BIND.SEARCH => {
+                const top = self.branch_sb.?.box.top + self.branch_sb.?.box.height - 2;
+                const left = self.branch_sb.?.box.left + 2;
+                self.search_input.reset(top, left, self.branch_sb.?.box.width - 4);
+                try self.search_input.draw(self.term.stdout);
+                self.prev_focus = .BRANCH_SB;
+                self.focus = .SEARCH_INPUT;
+            },
             else => {},
         }
         return 1;
@@ -264,6 +309,7 @@ const WorktreeList = struct {
                 .lengthFn = &WorktreeList.length,
                 .itemsFn = &WorktreeList.items,
                 .orderedRemoveFn = &WorktreeList.orderedRemove,
+                .findFn = &WorktreeList.find,
             },
             .str_list = undefined,
             .list = undefined,
@@ -335,6 +381,11 @@ const WorktreeList = struct {
         wt.deinit();
         const str = self.str_list.orderedRemove(index);
         self.allocator.free(str);
+    }
+    fn find(model: *select_box.SBModel, substr: []const u8) ?usize {
+        _ = model;
+        _ = substr;
+        std.debug.panic("Not implemented!", .{});
     }
 };
 

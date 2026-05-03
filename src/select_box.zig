@@ -11,6 +11,7 @@ pub const SBModel = struct {
     lengthFn: *const fn (self: *Self) usize,
     itemsFn: *const fn (self: *Self) [][]const u8,
     orderedRemoveFn: *const fn (self: *Self, index: usize) void,
+    findFn: *const fn (self: *Self, substr: []const u8) ?usize,
 
     fn isEmpty(self: *Self) bool {
         return self.isEmptyFn(self);
@@ -23,6 +24,9 @@ pub const SBModel = struct {
     }
     fn orderedRemove(self: *Self, index: usize) void {
         self.orderedRemoveFn(self, index);
+    }
+    pub fn find(self: *Self, substr: []const u8) ?usize {
+        return self.findFn(self, substr);
     }
 };
 
@@ -39,6 +43,7 @@ pub const StringSliceModel = struct {
                 .lengthFn = length,
                 .itemsFn = items,
                 .orderedRemoveFn = orderedRemove,
+                .findFn = find,
             },
             .str_slice = str_slice,
         };
@@ -59,6 +64,15 @@ pub const StringSliceModel = struct {
         _ = model;
         _ = index;
         std.debug.panic("Not implemented!", .{});
+    }
+    pub fn find(model: *SBModel, substr: []const u8) ?usize {
+        const self = @as(*Self, @fieldParentPtr("sb_model", model));
+        for (self.str_slice, 0..) |item, indx| {
+            if (std.mem.indexOf(u8, item, substr)) |_| {
+                return indx;
+            }
+        }
+        return null;
     }
 };
 
@@ -123,6 +137,11 @@ pub const SelectBox = struct {
 
     pub fn getSelectedIndex(self: Self) usize {
         return self.selected + self.view_offset;
+    }
+
+    pub fn selectByIndex(self: *Self, index: usize) void {
+        self.view_offset = @divTrunc(index, self.view_size) * self.view_size;
+        self.selected = index % self.view_size;
     }
 
     pub fn getSelectedItem(self: Self) []const u8 {

@@ -31,7 +31,7 @@ pub fn AnsiBuffer(comptime size: usize) type {
             while (i < limit) : (i += char.len) {
                 std.mem.copyForwards(u8, self.buf[i..], char);
             }
-            self.pos += limit;
+            self.pos += fsize * char.len;
         }
         pub fn concat(self: *Self, s: []const u8) void {
             std.mem.copyForwards(u8, self.buf[self.pos..], s);
@@ -63,8 +63,11 @@ pub fn AnsiBuffer(comptime size: usize) type {
             self.concatU16(left);
             self.concatChar('H');
         }
-        fn hideCursor(self: *Self) void {
-            self.concat(CSI ++ "?25l");
+        pub fn showCursor(self: *Self) void {
+            self.concat(ansi.CURSOR_SHOW);
+        }
+        pub fn hideCursor(self: *Self) void {
+            self.concat(ansi.CURSOR_HIDE);
         }
         pub fn setColor(self: *Self, color: u8) void {
             self.concat(CSI ++ "38;5;");

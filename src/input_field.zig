@@ -32,7 +32,7 @@ pub const InputField = struct {
         self.cur_pos = 0;
     }
 
-    pub fn draw(self: Self, stdout: anytype) !void {
+    pub fn draw(self: *const Self, stdout: anytype) !void {
         var buf = AnsiBuffer(256).init();
         buf.cursorPos(self.top, self.left);
         buf.fill(" ", self.width);
@@ -42,7 +42,7 @@ pub const InputField = struct {
         _ = try stdout.write(buf.toSlice());
     }
 
-    pub fn undraw(self: Self, stdout: anytype) !void {
+    pub fn undraw(self: *const Self, stdout: anytype) !void {
         var buf = AnsiBuffer(512).init();
         buf.hideCursor();
         buf.cursorPos(self.top, self.left);
@@ -50,7 +50,7 @@ pub const InputField = struct {
         _ = try stdout.write(buf.toSlice());
     }
 
-    pub fn getInput(self: *Self) []const u8 {
+    pub fn getInput(self: *const Self) []const u8 {
         return self.input_buf[0..self.cur_pos];
     }
 

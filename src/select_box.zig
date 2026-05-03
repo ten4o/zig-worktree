@@ -7,26 +7,26 @@ const ansi = @import("ansi_codes.zig");
 pub const SBModel = struct {
     const Self = @This();
 
-    isEmptyFn: *const fn (self: *Self) bool,
-    lengthFn: *const fn (self: *Self) usize,
+    isEmptyFn: *const fn (self: *const Self) bool,
+    lengthFn: *const fn (self: *const Self) usize,
     itemsFn: *const fn (self: *Self) [][]const u8,
     orderedRemoveFn: *const fn (self: *Self, index: usize) void,
-    findFn: *const fn (self: *Self, substr: []const u8) ?usize,
+    findFn: *const fn (self: *const Self, substr: []const u8, start_index: ?usize) ?usize,
 
-    fn isEmpty(self: *Self) bool {
+    pub fn isEmpty(self: *const Self) bool {
         return self.isEmptyFn(self);
     }
-    fn length(self: *Self) usize {
+    pub fn length(self: *const Self) usize {
         return self.lengthFn(self);
     }
-    fn items(self: *Self) [][]const u8 {
+    pub fn items(self: *Self) [][]const u8 {
         return self.itemsFn(self);
     }
-    fn orderedRemove(self: *Self, index: usize) void {
+    pub fn orderedRemove(self: *Self, index: usize) void {
         self.orderedRemoveFn(self, index);
     }
-    pub fn find(self: *Self, substr: []const u8) ?usize {
-        return self.findFn(self, substr);
+    pub fn find(self: *const Self, substr: []const u8, start_index: ?usize) ?usize {
+        return self.findFn(self, substr, start_index);
     }
 };
 
@@ -48,12 +48,12 @@ pub const StringSliceModel = struct {
             .str_slice = str_slice,
         };
     }
-    pub fn isEmpty(model: *SBModel) bool {
-        const self = @as(*Self, @fieldParentPtr("sb_model", model));
+    pub fn isEmpty(model: *const SBModel) bool {
+        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
         return self.str_slice.len <= 0;
     }
-    pub fn length(model: *SBModel) usize {
-        const self = @as(*Self, @fieldParentPtr("sb_model", model));
+    pub fn length(model: *const SBModel) usize {
+        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
         return self.str_slice.len;
     }
     pub fn items(model: *SBModel) [][]const u8 {
@@ -65,12 +65,22 @@ pub const StringSliceModel = struct {
         _ = index;
         std.debug.panic("Not implemented!", .{});
     }
-    pub fn find(model: *SBModel, substr: []const u8) ?usize {
-        const self = @as(*Self, @fieldParentPtr("sb_model", model));
-        for (self.str_slice, 0..) |item, indx| {
-            if (std.mem.indexOf(u8, item, substr)) |_| {
+    pub fn find(model: *const SBModel, substr: []const u8, start_index: ?usize) ?usize {
+        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
+        var indx: usize = 0;
+        var end_index: usize = self.str_slice.len;
+        if (start_index) |si| {
+            if (si < self.str_slice.len - 1) {
+                indx = si + 1;
+                end_index = si;
+            }
+        }
+
+        while (indx != end_index) {
+            if (std.mem.indexOf(u8, self.str_slice[indx], substr)) |_| {
                 return indx;
             }
+            indx = if (indx < self.str_slice.len - 1) indx + 1 else 0;
         }
         return null;
     }
@@ -125,7 +135,7 @@ pub const SelectBox = struct {
         return self;
     }
 
-    pub fn isEmpty(self: Self) bool {
+    pub fn isEmpty(self: *const Self) bool {
         return self.model.isEmpty();
     }
 
@@ -135,7 +145,7 @@ pub const SelectBox = struct {
         self.view_size += 1;
     }
 
-    pub fn getSelectedIndex(self: Self) usize {
+    pub fn getSelectedIndex(self: *const Self) usize {
         return self.selected + self.view_offset;
     }
 
@@ -144,7 +154,7 @@ pub const SelectBox = struct {
         self.selected = index % self.view_size;
     }
 
-    pub fn getSelectedItem(self: Self) []const u8 {
+    pub fn getSelectedItem(self: *const Self) []const u8 {
         return self.model.items()[self.getSelectedIndex()];
     }
 
@@ -165,7 +175,7 @@ pub const SelectBox = struct {
         }
     }
 
-    pub fn draw(self: Self, stdout: anytype) !void {
+    pub fn draw(self: *Self, stdout: anytype) !void {
         var buf = AnsiBuffer(256).init();
         try self.box.draw(stdout);
 

@@ -26,7 +26,9 @@ pub fn main() !u8 {
 
     try app.open();
     defer app.deinit();
+
     try app.eventLoop();
+
     return app.exit_code;
 }
 
@@ -50,6 +52,7 @@ const App = struct {
     width: u16 = undefined,
     left: u16 = undefined,
     search_input: InputField,
+    last_found_index: ?usize = null,
 
     fn init(allocator: Allocator, term: *AnsiTerminal) App {
         return .{
@@ -105,10 +108,10 @@ const App = struct {
             @intCast(self.term.size.width - 2);
     }
 
-    fn debugPrint(self: Self, comptime fmt: []const u8, args: anytype) !void {
+    fn debugPrint(self: *const Self, comptime y: usize, comptime fmt: []const u8, args: anytype) !void {
         var buf2: [256]u8 = undefined;
         var abuf = AnsiBuffer(256).init();
-        abuf.cursorPos(5, 5);
+        abuf.cursorPos(y, 5);
         abuf.concat( try std.fmt.bufPrint(&buf2, fmt, args) ); 
         _ = try self.term.stdout.write(abuf.toSlice());
     }
@@ -119,27 +122,17 @@ const App = struct {
         var buf: [32]u8 = undefined;
         while (true) {
             const bread = try self.term.read(&buf);
-
-            // try self.debugPrint("[{d}]{x} {x} {x}", .{bread, buf[0], buf[1], buf[2]}); 
-
             const key = ansi.parseInput(buf[0..bread]);
-            if (buf[0] == 0x1b) {
-                if (bread == 1) {
-                    // ESC acts like QUIT
-                    buf[0] = KEY_BIND.QUIT;
-                } else {
-                    //TODO parse ESC codes
-                }
-            }
+
             switch (self.focus) {
                 .MAIN_SB => {
-                    const rc = try self.handleMainSb(buf[0]);
+                    const rc = try self.handleMainSb(key);
                     if (rc == 0) {
                         break;
                     }
                 },
                 .BRANCH_SB => {
-                    const rc = try self.handleBranchSb(buf[0]);
+                    const rc = try self.handleBranchSb(key);
                     if (rc == 0) {
                         self.focus = .MAIN_SB;
                         try self.branch_sb.?.box.clear(self.term.stdout);
@@ -147,36 +140,21 @@ const App = struct {
                     }
                 },
                 .SEARCH_INPUT => {
-                    const rc = try self.search_input.onKeyDown(key, self.term.stdout);
-                    if (rc == .CANCEL) {
-                        try self.search_input.undraw(self.term.stdout);
+                    const rc = try self.handleSearchInput(key);
+                    if (rc == 0) {
                         self.focus = self.prev_focus;
-                    } else 
-                    if (rc == .COMMIT) {
-                        self.focus = self.prev_focus;
-                        try self.search_input.undraw(self.term.stdout);
-                        const inp = self.search_input.getInput();
-
-                        if (self.branch_sb.?.model.find(inp)) |indx| {
-                            self.branch_sb.?.selectByIndex(indx);
-                            try self.branch_sb.?.draw(self.term.stdout);
-                        } else {
-                            const dialog_top = self.branch_sb.?.box.top + self.branch_sb.?.box.height - 2;
-                            const dialog_left = self.branch_sb.?.box.left + 2;
-                            const text = "String not found";
-                            try statusMessage(dialog_top, dialog_left, text, self.term.stdout);
-                        }
                     }
                 },
             }
         }
     }
 
-    fn handleMainSb(self: *Self, key: u8) !u8 {
+    fn handleMainSb(self: *Self, key: ansi.Key) !u8 {
         var errbuf: [1024]u8 = undefined;
-        try self.main_sb.onKeyDown(key, self.term.stdout);
-        switch (key) {
-            KEY_BIND.QUIT => {
+        const ch = @intFromEnum(key);
+        try self.main_sb.onKeyDown(ch, self.term.stdout);
+        switch (ch) {
+            KEY_BIND.QUIT, KEY_BIND.ESC => {
                 return 0;
             },
             KEY_BIND.SELECT1, KEY_BIND.SELECT2 => {
@@ -223,9 +201,13 @@ const App = struct {
         return 1;
     }
 
-    fn handleBranchSb(self: *Self, key: u8) !u8 {
-        try self.branch_sb.?.onKeyDown(key, self.term.stdout);
-        switch (key) {
+    fn handleBranchSb(self: *Self, key: ansi.Key) !u8 {
+        const ch = @intFromEnum(key);
+
+        if (key == ansi.Key.ESC) return 0;
+
+        try self.branch_sb.?.onKeyDown(ch, self.term.stdout);
+        switch (ch) {
             KEY_BIND.QUIT => {
                 return 0;
             },
@@ -264,14 +246,50 @@ const App = struct {
             KEY_BIND.SEARCH => {
                 const top = self.branch_sb.?.box.top + self.branch_sb.?.box.height - 2;
                 const left = self.branch_sb.?.box.left + 2;
+                self.last_found_index = null;
                 self.search_input.reset(top, left, self.branch_sb.?.box.width - 4);
                 try self.search_input.draw(self.term.stdout);
                 self.prev_focus = .BRANCH_SB;
                 self.focus = .SEARCH_INPUT;
             },
+            KEY_BIND.SEARCH_NEXT => {
+                if (self.last_found_index) |start_index| {
+                    const inp = self.search_input.getInput();
+                    if (self.branch_sb.?.model.find(inp, start_index)) |indx| {
+                        self.last_found_index = indx;
+                        self.branch_sb.?.selectByIndex(indx);
+                        try self.branch_sb.?.draw(self.term.stdout);
+                    }
+                }
+            },
             else => {},
         }
         return 1;
+    }
+
+    fn handleSearchInput(self: *Self, key: ansi.Key) !u8 {
+        const rc = try self.search_input.onKeyDown(key, self.term.stdout);
+        if (rc == .CANCEL) {
+            try self.search_input.undraw(self.term.stdout);
+            self.search_input.reset(0, 0, 0);
+        } else 
+        if (rc == .COMMIT) {
+            try self.search_input.undraw(self.term.stdout);
+            const inp = self.search_input.getInput();
+
+            if (self.branch_sb.?.model.find(inp, null)) |indx| {
+                self.last_found_index = indx;
+                self.branch_sb.?.selectByIndex(indx);
+                try self.branch_sb.?.draw(self.term.stdout);
+            } else {
+                const dialog_top = self.branch_sb.?.box.top + self.branch_sb.?.box.height - 2;
+                const dialog_left = self.branch_sb.?.box.left + 2;
+                const text = "String not found";
+                try statusMessage(dialog_top, dialog_left, text, self.term.stdout);
+            }
+        } else return 1;
+
+        return 0;
     }
 
     fn showBranchSelectBox(self: *Self, remote: bool) !void {
@@ -363,12 +381,12 @@ const WorktreeList = struct {
         try self.list.append(self.allocator, wt);
     }
 
-    fn isEmpty(model: *select_box.SBModel) bool {
-        const self = @as(*Self, @fieldParentPtr("sb_model", model));
+    fn isEmpty(model: *const select_box.SBModel) bool {
+        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
         return self.str_list.items.len <= 0;
     }
-    fn length(model: *select_box.SBModel) usize {
-        const self = @as(*Self, @fieldParentPtr("sb_model", model));
+    fn length(model: *const select_box.SBModel) usize {
+        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
         return self.str_list.items.len;
     }
     fn items(model: *select_box.SBModel) [][]const u8 {
@@ -382,9 +400,10 @@ const WorktreeList = struct {
         const str = self.str_list.orderedRemove(index);
         self.allocator.free(str);
     }
-    fn find(model: *select_box.SBModel, substr: []const u8) ?usize {
+    fn find(model: *const select_box.SBModel, substr: []const u8, start_index: ?usize) ?usize {
         _ = model;
         _ = substr;
+        _ = start_index;
         std.debug.panic("Not implemented!", .{});
     }
 };

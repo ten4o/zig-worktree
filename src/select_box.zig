@@ -67,20 +67,20 @@ pub const StringSliceModel = struct {
     }
     pub fn find(model: *const SBModel, substr: []const u8, start_index: ?usize) ?usize {
         const self = @as(*const Self, @fieldParentPtr("sb_model", model));
+
         var indx: usize = 0;
         var end_index: usize = self.str_slice.len;
+
         if (start_index) |si| {
-            if (si < self.str_slice.len - 1) {
-                indx = si + 1;
-                end_index = si;
-            }
+            indx = (si + 1) % self.str_slice.len;
+            end_index = si;
         }
 
         while (indx != end_index) {
             if (std.mem.indexOf(u8, self.str_slice[indx], substr)) |_| {
                 return indx;
             }
-            indx = if (indx < self.str_slice.len - 1) indx + 1 else 0;
+            indx = (indx + 1) % self.str_slice.len;
         }
         return null;
     }

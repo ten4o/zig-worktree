@@ -73,14 +73,25 @@ pub const StringSliceModel = struct {
 
         if (start_index) |si| {
             indx = (si + 1) % self.str_slice.len;
-            end_index = si;
         }
 
         while (indx != end_index) {
             if (std.mem.indexOf(u8, self.str_slice[indx], substr)) |_| {
                 return indx;
             }
-            indx = (indx + 1) % self.str_slice.len;
+            indx += 1;
+        }
+        if (start_index) |si| {
+            if (si != self.str_slice.len - 1){
+                indx = 0;
+                end_index = si;
+                while (indx != end_index) {
+                    if (std.mem.indexOf(u8, self.str_slice[indx], substr)) |_| {
+                        return indx;
+                    }
+                    indx += 1;
+                }
+            }
         }
         return null;
     }

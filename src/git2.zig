@@ -1,6 +1,4 @@
-const c = @cImport({
-    @cInclude("git2.h");
-});
+const c = @import("c");
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const assert = std.debug.assert;

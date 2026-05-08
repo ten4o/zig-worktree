@@ -7,14 +7,21 @@ pub fn build(b: *std.Build) void {
     comptime {
         const current_zig = builtin.zig_version;
         const min_zig = std.SemanticVersion.parse(minimum_build_zig_version) catch unreachable; // Merge pull request #16446 from MasterQ32/buildsystem_rename_orgy
-        if (current_zig.order(min_zig) != .eq) {
-            @compileError(std.fmt.comptimePrint("Your Zig version {d}.{d}.{d} is not {d}.{d}.{d} which is the required version.",
-                .{ current_zig.major, current_zig.minor, current_zig.patch, min_zig.major, min_zig.minor, min_zig.patch }));
+        if (current_zig.order(min_zig) == .gt) {
+            @compileError(std.fmt.comptimePrint("Your Zig version {d}.{d}.{d} is not {d}.{d}.{d} which is the required version. {}",
+                .{ current_zig.major, current_zig.minor, current_zig.patch, min_zig.major, min_zig.minor, min_zig.patch, current_zig }));
         }
     }
 
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+
+    const translate_c = b.addTranslateC(.{
+        .root_source_file = b.path("src/c.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    translate_c.linkSystemLibrary("git2", .{});
 
     // This creates a module, which represents a collection of source files alongside
     // some compilation options, such as optimization mode and linked system libraries.
@@ -29,10 +36,9 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
         .optimize = optimize,
             .imports = &.{
-                //.{ .name = "foo", .module = mod },
+                .{ .name = "c", .module = translate_c.createModule() },
             },
     });
-    main_mod.linkSystemLibrary("git2", .{});
 
     // Here we define an executable. An executable needs to have a root module
     // which needs to expose a `main` function. While we could add a main function

@@ -26,6 +26,7 @@ pub fn build(b: *std.Build) void {
     const main_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
+        .link_libc = true,
         .optimize = optimize,
             .imports = &.{
                 //.{ .name = "foo", .module = mod },

@@ -11,6 +11,7 @@ const StringArrayList = std.ArrayList([]const u8);
 const SelectBox = select_box.SelectBox;
 const StringSliceModel = select_box.StringSliceModel;
 
+const impkey = @import("key.zig");
 const KEY_BIND = @import("key_bind.zig");
 
 pub fn main() !u8 {
@@ -122,13 +123,17 @@ const App = struct {
         var buf: [32]u8 = undefined;
         while (true) {
             const bread = try self.term.read(&buf);
-            const key = ansi.parseInput(buf[0..bread]);
+            var parsed_num: usize = 0;
+            while (parsed_num < bread) {
+            var num: usize = undefined;
+            const key = impkey.parseInput(buf[parsed_num..bread], &num);
+            parsed_num += num;
 
             switch (self.focus) {
                 .MAIN_SB => {
                     const rc = try self.handleMainSb(key);
                     if (rc == 0) {
-                        break;
+                        return;
                     }
                 },
                 .BRANCH_SB => {
@@ -146,15 +151,14 @@ const App = struct {
                     }
                 },
             }
+            }
         }
     }
 
-    fn handleMainSb(self: *Self, key: ansi.Key) !u8 {
-        var errbuf: [1024]u8 = undefined;
-        const ch = @intFromEnum(key);
-        try self.main_sb.onKeyDown(ch, self.term.stdout);
-        switch (ch) {
-            KEY_BIND.QUIT, KEY_BIND.ESC => {
+    fn handleMainSb(self: *Self, key: impkey.Key) !u8 {
+        try self.main_sb.onKeyDown(key, self.term.stdout);
+        switch (key) {
+            KEY_BIND.QUIT1, KEY_BIND.QUIT2 => {
                 return 0;
             },
             KEY_BIND.SELECT1, KEY_BIND.SELECT2 => {
@@ -188,6 +192,7 @@ const App = struct {
                                 try self.main_sb.box.clear(self.term.stdout);
                                 self.main_sb.deleteSelected();
                             } else |err| {
+                                var errbuf: [1024]u8 = undefined;
                                 var iostderr = self.stderr.writer(&errbuf).interface;
                                 try iostderr.print("error {}\n", .{err});
                             }
@@ -201,14 +206,10 @@ const App = struct {
         return 1;
     }
 
-    fn handleBranchSb(self: *Self, key: ansi.Key) !u8 {
-        const ch = @intFromEnum(key);
-
-        if (key == ansi.Key.ESC) return 0;
-
-        try self.branch_sb.?.onKeyDown(ch, self.term.stdout);
-        switch (ch) {
-            KEY_BIND.QUIT => {
+    fn handleBranchSb(self: *Self, key: impkey.Key) !u8 {
+        try self.branch_sb.?.onKeyDown(key, self.term.stdout);
+        switch (key) {
+            KEY_BIND.QUIT1, KEY_BIND.QUIT2 => {
                 return 0;
             },
             KEY_BIND.SELECT1, KEY_BIND.SELECT2 => {
@@ -267,7 +268,7 @@ const App = struct {
         return 1;
     }
 
-    fn handleSearchInput(self: *Self, key: ansi.Key) !u8 {
+    fn handleSearchInput(self: *Self, key: impkey.Key) !u8 {
         const rc = try self.search_input.onKeyDown(key, self.term.stdout);
         if (rc == .CANCEL) {
             try self.search_input.undraw(self.term.stdout);

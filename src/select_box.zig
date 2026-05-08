@@ -2,6 +2,7 @@ const std = @import("std");
 const AnsiBuffer = @import("ansi_buffer.zig").AnsiBuffer;
 const Box = @import("box.zig").Box;
 const ansi = @import("ansi_codes.zig");
+const Key = @import("key.zig").Key;
 
 //
 pub const SBModel = struct {
@@ -106,8 +107,8 @@ pub const SelectBox = struct {
     view_offset: usize,
     view_size: usize,
     empty_text: []const u8,
-    key_up: u8 = undefined,
-    key_down: u8 = undefined,
+    key_up: Key = undefined,
+    key_down: Key = undefined,
 
     pub fn init(top: u16, left: u16, width: u16, max_height: u16, model: *SBModel) Self {
         var height = max_height - 4;
@@ -140,7 +141,7 @@ pub const SelectBox = struct {
         return self;
     }
 
-    pub fn setKeys(self: *Self, comptime key_up: u8, comptime key_down: u8) *Self {
+    pub fn setKeys(self: *Self, comptime key_up: Key, comptime key_down: Key) *Self {
         self.key_up = key_up;
         self.key_down = key_down;
         return self;
@@ -214,7 +215,7 @@ pub const SelectBox = struct {
         }
     }
 
-    pub fn onKeyDown(self: *Self, ch: u8, stdout: anytype) !void {
+    pub fn onKeyDown(self: *Self, ch: Key, stdout: anytype) !void {
         if (self.isEmpty()) return;
 
         const num_items = self.model.length();

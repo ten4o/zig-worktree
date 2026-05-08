@@ -1,5 +1,6 @@
 const AnsiBuffer = @import("ansi_buffer.zig").AnsiBuffer;
 const ansi = @import("ansi_codes.zig");
+const Key = @import("key.zig").Key;
 
 pub const InputField = struct {
     const Self = @This();
@@ -54,7 +55,7 @@ pub const InputField = struct {
         return self.input_buf[0..self.cur_pos];
     }
 
-    pub fn onKeyDown(self: *Self, key: ansi.Key, stdout: anytype) !Event {
+    pub fn onKeyDown(self: *Self, key: Key, stdout: anytype) !Event {
         var buf = AnsiBuffer(256).init();
         switch (key) {
             .ESC => return .CANCEL,

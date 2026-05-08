@@ -29,13 +29,13 @@ pub const Box = struct {
         var chsize = size;
         while (chsize >= 16) {
             buf.fill(s, 16);
-            _ = try stdout.write(buf.toSlice());
+            try stdout.write(buf.toSlice());
             chsize -= 16;
             buf.reset();
         }
         if (chsize > 0) {
             buf.fill(s, chsize);
-            _ = try stdout.write(buf.toSlice());
+            try stdout.write(buf.toSlice());
         }
     }
 
@@ -44,18 +44,18 @@ pub const Box = struct {
         buf.cursorPos(self.top, self.left);
         buf.concat(BOX.tl);
 
-        _ = try stdout.write(buf.toSlice());
+        try stdout.write(buf.toSlice());
 
         var borderWidth: usize = self.width - 2;
         if (self.title) |title| {
-            _ = try stdout.write(BOX.teeL);
-            _ = try stdout.write(title);
-            _ = try stdout.write(BOX.teeR);
+            try stdout.write(BOX.teeL);
+            try stdout.write(title);
+            try stdout.write(BOX.teeR);
             borderWidth -= title.len + 2;
         }
 
         try drawLine(BOX.hr, borderWidth, stdout);
-        _ = try stdout.write(BOX.tr);
+        try stdout.write(BOX.tr);
         var i: u16 = 1;
         while (i <= self.height - 2) : (i += 1) {
             buf.reset();
@@ -68,14 +68,14 @@ pub const Box = struct {
             buf.concatChar('b');
             //buf.cursorPos(self.top + i, self.left + self.width - 1);
             buf.concat(BOX.vt);
-            _ = try stdout.write(buf.toSlice());
+            try stdout.write(buf.toSlice());
         }
         buf.reset();
         buf.cursorPos(self.top + i, self.left);
         buf.concat(BOX.bl);
-        _ = try stdout.write(buf.toSlice());
+        try stdout.write(buf.toSlice());
         try drawLine(BOX.hr, self.width - 2, stdout);
-        _ = try stdout.write(BOX.br);
+        try stdout.write(BOX.br);
     }
 
     pub fn clear(self: Self, stdout: anytype) !void {
@@ -89,7 +89,7 @@ pub const Box = struct {
             buf.csi();
             buf.concatU16(self.width);
             buf.concatChar('b');
-            _ = try stdout.write(buf.toSlice());
+            try stdout.write(buf.toSlice());
         }
     }
 };

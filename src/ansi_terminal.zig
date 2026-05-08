@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const ansi = @import("ansi_codes.zig");
 const platform = @import("platform.zig");
 const allocator = std.heap.page_allocator;
+const File = @import("File.zig");
 
 const TermSize = struct {
     width: i32,
@@ -12,19 +13,19 @@ const TermSize = struct {
 pub const AnsiTerminal = struct {
     const Self = @This();
     size: TermSize,
-    stdin: std.fs.File,
-    stdout: std.fs.File,
+    stdin: File,
+    stdout: File,
     tty_state: platform.TermAttr,
 
-    pub fn init() !Self {
-        const stdin = std.fs.File.stdin();
-        const stdout = std.fs.File.stdout();
-        const tsize = try detectSize(stdout);
+    pub fn init(io: std.Io) !Self {
+        const stdin = File.init(std.Io.File.stdin().handle);
+        const stdout = File.init(std.Io.File.stdout().handle);
+        const tsize = try detectSize(stdout, io);
 
         var tty_state: platform.TermAttr = undefined;
         try platform.uncookStdout(stdout.handle, &tty_state);
         try platform.uncookStdin(stdin.handle, &tty_state);
-        _ = try stdout.write(ansi.ENTER_SCREEN);
+        try stdout.write(ansi.ENTER_SCREEN);
 
         // TODO: check COLORTERM
 
@@ -38,7 +39,7 @@ pub const AnsiTerminal = struct {
     pub fn deinit(self: *Self) void {
         platform.restoreStdout(self.stdout.handle, self.tty_state) catch unreachable;
         platform.restoreStdin(self.stdin.handle, self.tty_state) catch unreachable;
-        _ = self.stdout.write(ansi.EXIT_SCREEN) catch unreachable;
+        self.stdout.write(ansi.EXIT_SCREEN) catch unreachable;
     }
 
     pub fn read(self: Self, buffer: []u8) !usize {
@@ -64,16 +65,16 @@ fn in(needle: u8, comptime slice: []const u8) bool {
     return false;
 }
 
-fn detectSize(stdout_file: std.fs.File) !TermSize {
+fn detectSize(stdout: File, io: std.Io) !TermSize {
     return switch (builtin.target.os.tag) {
-        .windows => detectSizeWindows(stdout_file),
-        else => detectSizePosix(stdout_file.handle),
+        .windows => detectSizeWindows(stdout),
+        else => detectSizePosix(stdout.handle),
     } catch {
-        return detectSizeUgly();
+        return detectSizeUgly(io);
     };
 }
 
-fn detectSizePosix(handle: std.fs.File.Handle) !TermSize {
+fn detectSizePosix(handle: std.Io.File.Handle) !TermSize {
     var size = std.mem.zeroes(platform.constants.winsize);
     const err = std.c.ioctl(handle, platform.constants.T.IOCGWINSZ, @intFromPtr(&size));
     if (std.posix.errno(err) != .SUCCESS) {
@@ -85,18 +86,15 @@ fn detectSizePosix(handle: std.fs.File.Handle) !TermSize {
     };
 }
 
-fn detectSizeUgly() !TermSize {
+fn detectSizeUgly(io: std.Io) !TermSize {
     const argv = [_][]const u8{ "stty", "size" };
-    var child_proc = std.process.Child.init(&argv, allocator);
-    child_proc.stdout_behavior = std.process.Child.StdIo.Pipe;
-    try child_proc.spawn();
-    var child_stdout: [1024]u8 = undefined;
-    const bread = try std.posix.read(child_proc.stdout.?.handle, &child_stdout);
 
-    var line = child_stdout[0..bread];
-    while (line.len > 0 and in(line.ptr[line.len - 1], &[_]u8{ 10, 13 })) {
-        line.len -= 1;
-    }
+    const result = try std.process.run(allocator, io, .{
+        .argv = &argv
+    });
+
+    const line = result.stdout;
+
     var tsize: TermSize = undefined;
     var iter = std.mem.splitScalar(u8, line, ' ');
     var token_n: u8 = 0;
@@ -108,14 +106,13 @@ fn detectSizeUgly() !TermSize {
         }
         token_n += 1;
     }
-    _ = try child_proc.wait();
     return tsize;
 }
 
-fn detectSizeWindows(stdout_file: std.fs.File) !TermSize {
+fn detectSizeWindows(stdout: File) !TermSize {
     var buf: [256]u8 = undefined;
     var info: std.os.windows.CONSOLE_SCREEN_BUFFER_INFO = undefined;
-    const res = std.os.windows.kernel32.GetConsoleScreenBufferInfo(stdout_file.handle, &info);
+    const res = std.os.windows.kernel32.GetConsoleScreenBufferInfo(stdout.handle, &info);
     if (res > 0) {
         return .{
             //.width = info.dwSize.X,
@@ -125,7 +122,7 @@ fn detectSizeWindows(stdout_file: std.fs.File) !TermSize {
         };
     }
     const err = std.os.windows.kernel32.GetLastError();
-    var stdout = stdout_file.writer(&buf).interface;
-    try stdout.print("console buf info error {}\n", .{err});
+    const msg = try std.fmt.bufPrint(&buf, "console buf info error {}\n", .{err});
+    try stdout.write(msg);
     return error.AccessDenied;
 }

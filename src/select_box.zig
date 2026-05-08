@@ -181,29 +181,29 @@ pub const SelectBox = struct {
 
         if (self.isEmpty()) {
             buf.cursorPos(@intCast(self.box.top + 2), self.box.left + 1);
-            _ = try stdout.write(buf.toSlice());
-            _ = try stdout.write(self.empty_text);
+            try stdout.write(buf.toSlice());
+            try stdout.write(self.empty_text);
         } else for (self.model.items()[self.view_offset..(self.view_offset + self.view_size)], 0..) |line, i| {
             buf.cursorPos(@intCast(self.box.top + i + 2), self.box.left + 1);
             if (i == self.selected) {
                 buf.setBackground(@intFromEnum(ansi.Color.C256.blue));
             }
-            _ = try stdout.write(buf.toSlice());
+            try stdout.write(buf.toSlice());
             if (line.len > self.box.width - 2) {
-                _ = try stdout.write(line[0 .. self.box.width - 2]);
+                try stdout.write(line[0 .. self.box.width - 2]);
             } else {
-                _ = try stdout.write(line);
+                try stdout.write(line);
             }
             if (i == self.selected) {
                 buf.reset();
                 buf.setDefault();
-                _ = try stdout.write(buf.toSlice());
+                try stdout.write(buf.toSlice());
             }
             buf.reset();
         }
     }
 
-    pub fn onKeyDown(self: *Self, ch: u8, stdout: anytype) !void {
+    pub fn onKeyDown(self: *Self, ch: Key, stdout: anytype) !void {
         if (self.isEmpty()) return;
 
         const num_items = self.model.length();

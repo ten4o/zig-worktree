@@ -9,7 +9,7 @@
 
     .fingerprint = 0x803b10ba5ee9a9f7, // Changing this has security and trust implications.
 
-    .minimum_zig_version = "0.15.2",
+    .minimum_zig_version = "0.16.0",
 
     .dependencies = .{
         // See `zig fetch --save <url>` for a command-line interface for adding dependencies.

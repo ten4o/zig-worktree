@@ -26,11 +26,13 @@ pub fn build(b: *std.Build) void {
     const main_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
+        .link_libc = true,
         .optimize = optimize,
             .imports = &.{
                 //.{ .name = "foo", .module = mod },
             },
     });
+    main_mod.linkSystemLibrary("git2", .{});
 
     // Here we define an executable. An executable needs to have a root module
     // which needs to expose a `main` function. While we could add a main function
@@ -53,8 +55,6 @@ pub fn build(b: *std.Build) void {
         .root_module = main_mod,
     });
     addPaths(exe, b);
-    exe.linkSystemLibrary("git2");
-    exe.linkLibC();
 
     // This declares intent for the executable to be installed into the
     // install prefix when running `zig build` (i.e. when executing the default

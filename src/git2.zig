@@ -76,9 +76,16 @@ pub const GitWorktree = struct {
     }
 
     pub fn delete(self: *Self) !void {
-        try std.fs.deleteTreeAbsolute(self.path);
-        const rc = c.git_worktree_prune(self.wt, null);
-        try translateError(rc);
+        if (std.fs.path.dirname(self.path)) |path| {
+            var threaded: std.Io.Threaded = .init_single_threaded;
+            const io = threaded.io();
+
+            const sub_path = std.fs.path.basename(self.path);
+            const dir = try std.Io.Dir.openDirAbsolute(io, path, .{});
+            try dir.deleteTree(io, sub_path);
+            const rc = c.git_worktree_prune(self.wt, null);
+            try translateError(rc);
+        }
     }
 
     fn addBranchNameAndOid(self: *Self) GitError!void {

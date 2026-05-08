@@ -11,18 +11,20 @@ const StringArrayList = std.ArrayList([]const u8);
 const SelectBox = select_box.SelectBox;
 const StringSliceModel = select_box.StringSliceModel;
 
+const impkey = @import("key.zig");
 const KEY_BIND = @import("key_bind.zig");
 
-pub fn main() !u8 {
+pub fn main(init: std.process.Init) !u8 {
     const allocator = std.heap.c_allocator;
+    const io = init.io;
 
     try git2.init();
     defer git2.deinit();
 
-    var term = try AnsiTerminal.init();
+    var term = try AnsiTerminal.init(io);
     defer term.deinit();
 
-    var app = App.init(allocator, &term);
+    var app = App.init(&init, allocator, &term);
 
     try app.open();
     defer app.deinit();
@@ -36,8 +38,10 @@ const App = struct {
     const Self = @This();
     const Focus = enum { MAIN_SB, BRANCH_SB, SEARCH_INPUT };
 
+    io: std.Io,
+    proc_init: *const std.process.Init,
     allocator: Allocator,
-    stderr: std.fs.File,
+    stderr: std.Io.File,
     repo: git2.GitRepo,
     wt_list: WorktreeList,
     main_sb: SelectBox,
@@ -53,11 +57,14 @@ const App = struct {
     left: u16 = undefined,
     search_input: InputField,
     last_found_index: ?usize = null,
+    temp_dir: ?std.Io.Dir = null,
 
-    fn init(allocator: Allocator, term: *AnsiTerminal) App {
+    fn init(pinit: *const std.process.Init, allocator: Allocator, term: *AnsiTerminal) App {
         return .{
+            .io = pinit.io,
+            .proc_init = pinit,
             .allocator = allocator,
-            .stderr = std.fs.File.stderr(),
+            .stderr = std.Io.File.stderr(),
             .repo = .{ .allocator = allocator },
             .wt_list = undefined, // see open()
             .main_sb = undefined, // see open()
@@ -73,6 +80,7 @@ const App = struct {
 
     // two step initialisation: I cannot figure our how to do everything in init()
     fn open(self: *Self) !void {
+        self.temp_dir = try self.discoverTempDir();
         try self.repo.open(".");
         self.wt_list = try WorktreeList.init(self.allocator, &self.repo);
         self.width = self.calculateWidth();
@@ -84,9 +92,9 @@ const App = struct {
             .setTitle("Select git worktree");
 
         // change CWD so it's possible to deleted it
-        var repo_dir = try std.fs.openDirAbsolute(self.repo.path.?, .{});
-        defer repo_dir.close();
-        try repo_dir.setAsCwd();
+        var repo_dir = try std.Io.Dir.openDirAbsolute(self.io, self.repo.path.?, .{});
+        defer repo_dir.close(self.io);
+        try std.process.setCurrentDir(self.io, repo_dir);
     }
 
     fn deinit(self: *Self) void {
@@ -101,7 +109,22 @@ const App = struct {
         self.repo.close();
     }
 
-    fn calculateWidth(self: Self) u16 {
+    fn discoverTempDir(self: *const Self) !std.Io.Dir {
+        const temp_vars = [_][]const u8{ "TMPDIR", "TEMP", "TMP" };
+        inline for (temp_vars) |temp_var| {
+            if (self.proc_init.environ_map.get(temp_var)) |temp_path| {
+                return try std.Io.Dir.openDirAbsolute(self.io, temp_path, .{});
+            }
+        }
+        return try std.Io.Dir.openDirAbsolute(self.io, "/tmp", .{});
+    }
+
+    fn writeTempFile(self: *const Self, text: []const u8) !u8 {
+        try self.temp_dir.?.writeFile(self.io, .{ .sub_path = "zig-worktree.path", .data = text });
+        return 0;
+    }
+
+    fn calculateWidth(self: *const Self) u16 {
         return if (self.term.size.width > 80)
             @intCast(self.term.size.width - @divTrunc(self.term.size.width, 10))
         else
@@ -113,7 +136,7 @@ const App = struct {
         var abuf = AnsiBuffer(256).init();
         abuf.cursorPos(y, 5);
         abuf.concat( try std.fmt.bufPrint(&buf2, fmt, args) ); 
-        _ = try self.term.stdout.write(abuf.toSlice());
+        try self.term.stdout.write(abuf.toSlice());
     }
 
     fn eventLoop(self: *Self) !void {
@@ -122,13 +145,19 @@ const App = struct {
         var buf: [32]u8 = undefined;
         while (true) {
             const bread = try self.term.read(&buf);
-            const key = ansi.parseInput(buf[0..bread]);
+            try self.debugPrint(5, "[{d}]{{ {x},{x},{x},{x} }}", .{bread, buf[0], buf[1], buf[2], buf[3]});
+
+            var parsed_num: usize = 0;
+            while (parsed_num < bread) {
+            var num: usize = undefined;
+            const key = impkey.parseInput(buf[parsed_num..bread], &num);
+            parsed_num += num;
 
             switch (self.focus) {
                 .MAIN_SB => {
                     const rc = try self.handleMainSb(key);
                     if (rc == 0) {
-                        break;
+                        return;
                     }
                 },
                 .BRANCH_SB => {
@@ -146,23 +175,22 @@ const App = struct {
                     }
                 },
             }
+            }
         }
     }
 
-    fn handleMainSb(self: *Self, key: ansi.Key) !u8 {
-        var errbuf: [1024]u8 = undefined;
-        const ch = @intFromEnum(key);
-        try self.main_sb.onKeyDown(ch, self.term.stdout);
-        switch (ch) {
-            KEY_BIND.QUIT, KEY_BIND.ESC => {
+    fn handleMainSb(self: *Self, key: impkey.Key) !u8 {
+        try self.main_sb.onKeyDown(key, self.term.stdout);
+        switch (key) {
+            KEY_BIND.QUIT1, KEY_BIND.QUIT2 => {
                 return 0;
             },
             KEY_BIND.SELECT1, KEY_BIND.SELECT2 => {
                 if (!self.main_sb.isEmpty()) {
                     const selectedWT = self.main_sb.getSelectedItem();
                     var split_it = std.mem.splitScalar(u8, selectedWT, ' ');
-                    const dir = split_it.first();
-                    self.exit_code = try writeTempFile(self.allocator, dir);
+                    const wt_path = split_it.first();
+                    self.exit_code = try self.writeTempFile(wt_path);
                     return 0;
                 }
             },
@@ -188,7 +216,8 @@ const App = struct {
                                 try self.main_sb.box.clear(self.term.stdout);
                                 self.main_sb.deleteSelected();
                             } else |err| {
-                                var iostderr = self.stderr.writer(&errbuf).interface;
+                                var errbuf: [1024]u8 = undefined;
+                                var iostderr = self.stderr.writer(self.io, &errbuf).interface;
                                 try iostderr.print("error {}\n", .{err});
                             }
                         }
@@ -201,14 +230,10 @@ const App = struct {
         return 1;
     }
 
-    fn handleBranchSb(self: *Self, key: ansi.Key) !u8 {
-        const ch = @intFromEnum(key);
-
-        if (key == ansi.Key.ESC) return 0;
-
-        try self.branch_sb.?.onKeyDown(ch, self.term.stdout);
-        switch (ch) {
-            KEY_BIND.QUIT => {
+    fn handleBranchSb(self: *Self, key: impkey.Key) !u8 {
+        try self.branch_sb.?.onKeyDown(key, self.term.stdout);
+        switch (key) {
+            KEY_BIND.QUIT1, KEY_BIND.QUIT2 => {
                 return 0;
             },
             KEY_BIND.SELECT1, KEY_BIND.SELECT2 => {
@@ -267,7 +292,7 @@ const App = struct {
         return 1;
     }
 
-    fn handleSearchInput(self: *Self, key: ansi.Key) !u8 {
+    fn handleSearchInput(self: *Self, key: impkey.Key) !u8 {
         const rc = try self.search_input.onKeyDown(key, self.term.stdout);
         if (rc == .CANCEL) {
             try self.search_input.undraw(self.term.stdout);
@@ -421,7 +446,7 @@ fn ynDialog(top: u16, left: u16, text: []const u8, term: *AnsiTerminal) !u8 {
     var abuf = AnsiBuffer(1024).init();
     abuf.cursorPos(top, left);
     abuf.concat(text);
-    try term.stdout.writeAll(abuf.toSlice());
+    try term.stdout.write(abuf.toSlice());
     var kbuf: [32]u8 = undefined;
     while (true) {
         const bread = try term.stdin.read(&kbuf);
@@ -438,26 +463,9 @@ fn statusMessage(top: u16, left: u16, text: []const u8, stdout: anytype) !void {
     abuf.setBackground(@intFromEnum(ansi.Color.C256.red));
     abuf.concat(text);
     abuf.setDefault();
-    try stdout.writeAll(abuf.toSlice());
+    try stdout.write(abuf.toSlice());
 }
 
-fn discoverTempPath(allocator: Allocator) ![]const u8 {
-    const temp_vars = [_][]const u8{ "TMPDIR", "TEMP", "TMP" };
-    inline for (temp_vars) |temp_var| {
-        if (std.process.hasEnvVarConstant(temp_var)) {
-            return std.process.getEnvVarOwned(allocator, temp_var);
-        }
-    }
-    return allocator.dupe(u8, "/tmp");
-}
-
-fn writeTempFile(allocator: Allocator, text: []const u8) !u8 {
-    const temp_path = try discoverTempPath(allocator);
-    defer allocator.free(temp_path);
-    const temp_dir = try std.fs.openDirAbsolute(temp_path, .{});
-    try temp_dir.writeFile(.{ .sub_path = "zig-worktree.path", .data = text });
-    return 0;
-}
 
 fn deriveLocalBranchName(branch_name: []const u8) []const u8 {
     var pos: usize = 0;

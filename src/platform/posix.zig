@@ -12,7 +12,7 @@ pub const constants = switch (builtin.target.os.tag) {
 
 pub const TermAttr = constants.termios;
 
-pub fn uncookStdout(handle: std.fs.File.Handle, saved_state: *TermAttr) !void {
+pub fn uncookStdout(handle: std.Io.File.Handle, saved_state: *TermAttr) !void {
     var attr = try std.posix.tcgetattr(handle);
     saved_state.* = attr;
     attr.lflag.ECHO = false;
@@ -32,14 +32,14 @@ pub fn uncookStdout(handle: std.fs.File.Handle, saved_state: *TermAttr) !void {
     try std.posix.tcsetattr(handle, .FLUSH, attr);
 }
 
-pub fn uncookStdin(handle: std.fs.File.Handle, saved_state: *TermAttr) !void {
+pub fn uncookStdin(handle: std.Io.File.Handle, saved_state: *TermAttr) !void {
     _ = handle;
     _ = saved_state;
 }
-pub fn restoreStdout(handle: std.fs.File.Handle, prev_state: TermAttr) !void {
+pub fn restoreStdout(handle: std.Io.File.Handle, prev_state: TermAttr) !void {
     try std.posix.tcsetattr(handle, .FLUSH, prev_state);
 }
-pub fn restoreStdin(handle: std.fs.File.Handle, prev_state: TermAttr) !void {
+pub fn restoreStdin(handle: std.Io.File.Handle, prev_state: TermAttr) !void {
     _ = handle;
     _ = prev_state;
 }

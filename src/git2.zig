@@ -36,7 +36,6 @@ pub const GitError = error{
 };
 
 pub const GitWorktree = struct {
-    const Self = @This();
     name: []const u8,
     path: []const u8,
     branch_name: []const u8,
@@ -45,7 +44,7 @@ pub const GitWorktree = struct {
     ref: ?*c.git_reference = null,
 
     // pre: self.wt MUST be set
-    pub fn init(self: *Self) GitError!void {
+    pub fn init(self: *GitWorktree) GitError!void {
         assert(self.wt != null);
         self.name = std.mem.sliceTo(c.git_worktree_name(self.wt), 0);
         self.path = std.mem.sliceTo(c.git_worktree_path(self.wt), 0);
@@ -53,7 +52,7 @@ pub const GitWorktree = struct {
     }
 
     // pre: self.ref MUST be set
-    pub fn initMain(self: *Self, path: []const u8) GitError!void {
+    pub fn initMain(self: *GitWorktree, path: []const u8) GitError!void {
         assert(self.ref != null);
         self.wt = null;
         self.path = path;
@@ -61,19 +60,20 @@ pub const GitWorktree = struct {
         self.name = self.branch_name;
     }
 
-    pub fn deinit(self: *Self) void {
+    pub fn deinit(self: *GitWorktree) void {
         c.git_reference_free(self.ref);
         if (self.wt) |wt| {
             c.git_worktree_free(wt);
             self.wt = null;
         }
+        self.* = undefined;
     }
 
-    pub inline fn isMain(self: Self) bool {
+    pub inline fn isMain(self: GitWorktree) bool {
         return self.wt == null;
     }
 
-    pub fn delete(self: *Self) !void {
+    pub fn delete(self: *GitWorktree) !void {
         if (std.fs.path.dirname(self.path)) |path| {
             var threaded: std.Io.Threaded = .init_single_threaded;
             const io = threaded.io();
@@ -86,7 +86,7 @@ pub const GitWorktree = struct {
         }
     }
 
-    fn addBranchNameAndOid(self: *Self) GitError!void {
+    fn addBranchNameAndOid(self: *GitWorktree) GitError!void {
         assert(self.ref != null);
         var branch_name: [*c]const u8 = undefined;
         const rc = c.git_branch_name(&branch_name, self.ref);
@@ -101,12 +101,11 @@ pub const GitWorktree = struct {
 pub const GitWorktreeArrayList = std.ArrayList(GitWorktree);
 
 pub const GitRepo = struct {
-    const Self = @This();
     allocator: Allocator,
     repo: ?*c.git_repository = null,
     path: ?[]const u8 = null,
 
-    pub fn open(self: *Self, path: []const u8) (Allocator.Error || GitError)!void {
+    pub fn open(self: *GitRepo, path: []const u8) (Allocator.Error || GitError)!void {
         var repo: ?*c.git_repository = null;
         var rc = c.git_repository_open(&repo, path.ptr);
         try translateError(rc);
@@ -122,7 +121,7 @@ pub const GitRepo = struct {
         self.path = try self.allocator.dupe(u8, common_dir[0..last]);
     }
 
-    pub fn close(self: *Self) void {
+    pub fn close(self: *GitRepo) void {
         if (self.repo) |repo| {
             c.git_repository_free(repo);
         }
@@ -131,7 +130,7 @@ pub const GitRepo = struct {
         }
     }
 
-    pub fn getWorktreeByName(self: *Self, name: [*]const u8, wt: *GitWorktree) GitError!void {
+    pub fn getWorktreeByName(self: *GitRepo, name: [*]const u8, wt: *GitWorktree) GitError!void {
         assert(self.repo != null);
         var rc = c.git_worktree_lookup(&wt.wt, self.repo, name);
         try translateError(rc);
@@ -142,7 +141,7 @@ pub const GitRepo = struct {
         return wt.init();
     }
 
-    fn getMainWorktree(self: *Self, wt: *GitWorktree) GitError!void {
+    fn getMainWorktree(self: *GitRepo, wt: *GitWorktree) GitError!void {
         assert(self.repo != null);
 
         const rc = c.git_repository_head(&wt.ref, self.repo);
@@ -151,7 +150,7 @@ pub const GitRepo = struct {
         return wt.initMain(self.path.?);
     }
 
-    pub fn getWorktreeList(self: *Self) (Allocator.Error || GitError)!GitWorktreeArrayList {
+    pub fn getWorktreeList(self: *GitRepo) (Allocator.Error || GitError)!GitWorktreeArrayList {
         assert(self.repo != null);
         var worktrees: c.git_strarray = undefined;
         const rc = c.git_worktree_list(&worktrees, self.repo);
@@ -169,7 +168,7 @@ pub const GitRepo = struct {
         return gwal;
     }
 
-    pub fn addWorktree(self: *Self, name: []const u8, branch_name: []const u8, path: []const u8) GitError!GitWorktree {
+    pub fn addWorktree(self: *GitRepo, name: []const u8, branch_name: []const u8, path: []const u8) GitError!GitWorktree {
         assert(self.repo != null);
         var add_opt: c.git_worktree_add_options = undefined;
         add_opt.version = c.GIT_WORKTREE_ADD_OPTIONS_VERSION;
@@ -194,7 +193,7 @@ pub const GitRepo = struct {
         return wt;
     }
 
-    pub fn getBranchList(self: *Self, remote: bool) (Allocator.Error || GitError)![][]const u8 {
+    pub fn getBranchList(self: *GitRepo, remote: bool) (Allocator.Error || GitError)![][]const u8 {
         assert(self.repo != null);
         const size = try self.getBranchListPriv(null, remote);
         const branch_list = try self.allocator.alloc([]const u8, size);
@@ -202,7 +201,7 @@ pub const GitRepo = struct {
         return branch_list;
     }
 
-    fn getBranchListPriv(self: *Self, branch_list: ?[][]const u8, remote: bool) (Allocator.Error || GitError)!usize {
+    fn getBranchListPriv(self: *GitRepo, branch_list: ?[][]const u8, remote: bool) (Allocator.Error || GitError)!usize {
         var branch_it: ?*c.git_branch_iterator = null;
         var rc = c.git_branch_iterator_new(&branch_it, self.repo, if (remote) c.GIT_BRANCH_REMOTE else c.GIT_BRANCH_LOCAL);
         try translateError(rc);
@@ -226,7 +225,7 @@ pub const GitRepo = struct {
         return indx;
     }
 
-    pub fn checkoutRemoteBranch(self: *Self, remote_branch_name: []const u8, local_branch_name: []const u8) GitError!void {
+    pub fn checkoutRemoteBranch(self: *GitRepo, remote_branch_name: []const u8, local_branch_name: []const u8) GitError!void {
         var remote_ref: ?*c.git_reference = null;
         var local_ref: ?*c.git_reference = null;
 

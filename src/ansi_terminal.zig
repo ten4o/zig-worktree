@@ -11,13 +11,12 @@ const TermSize = struct {
 };
 
 pub const AnsiTerminal = struct {
-    const Self = @This();
     size: TermSize,
     stdin: File,
     stdout: File,
     tty_state: platform.TermAttr,
 
-    pub fn init(io: std.Io) !Self {
+    pub fn init(io: std.Io) !AnsiTerminal {
         const stdin = File.init(std.Io.File.stdin().handle);
         const stdout = File.init(std.Io.File.stdout().handle);
         const tsize = try detectSize(stdout, io);
@@ -36,13 +35,14 @@ pub const AnsiTerminal = struct {
             .tty_state = tty_state,
         };
     }
-    pub fn deinit(self: *Self) void {
+    pub fn deinit(self: *AnsiTerminal) void {
         platform.restoreStdout(self.stdout.handle, self.tty_state) catch unreachable;
         platform.restoreStdin(self.stdin.handle, self.tty_state) catch unreachable;
         self.stdout.write(ansi.EXIT_SCREEN) catch unreachable;
+        self.* = undefined;
     }
 
-    pub fn read(self: Self, buffer: []u8) !usize {
+    pub fn read(self: AnsiTerminal, buffer: []u8) !usize {
         const pready: usize = val: {
             if (builtin.target.os.tag == .windows) {
                 break :val 1;
@@ -52,18 +52,11 @@ pub const AnsiTerminal = struct {
             }
         };
         if (pready > 0) {
-            return try self.stdin.read(buffer);
+            return self.stdin.read(buffer);
         }
         return 0;
     }
 };
-
-fn in(needle: u8, comptime slice: []const u8) bool {
-    inline for (slice) |ch| {
-        if (needle == ch) return true;
-    }
-    return false;
-}
 
 fn detectSize(stdout: File, io: std.Io) !TermSize {
     return switch (builtin.target.os.tag) {

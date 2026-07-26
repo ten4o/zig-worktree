@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const git2 = @import("git2.zig");
 const select_box = @import("select_box.zig");
 
@@ -24,7 +25,7 @@ pub fn main(init: std.process.Init) !u8 {
     var term = try AnsiTerminal.init(io);
     defer term.deinit();
 
-    var app = App.init(&init, allocator, &term);
+    var app = App.init(allocator, &init, &term);
 
     try app.open();
     defer app.deinit();
@@ -35,7 +36,6 @@ pub fn main(init: std.process.Init) !u8 {
 }
 
 const App = struct {
-    const Self = @This();
     const Focus = enum { MAIN_SB, BRANCH_SB, SEARCH_INPUT };
 
     io: std.Io,
@@ -59,7 +59,7 @@ const App = struct {
     last_found_index: ?usize = null,
     temp_dir: ?std.Io.Dir = null,
 
-    fn init(pinit: *const std.process.Init, allocator: Allocator, term: *AnsiTerminal) App {
+    fn init(allocator: Allocator, pinit: *const std.process.Init, term: *AnsiTerminal) App {
         return .{
             .io = pinit.io,
             .proc_init = pinit,
@@ -79,7 +79,7 @@ const App = struct {
     }
 
     // two step initialisation: I cannot figure our how to do everything in init()
-    fn open(self: *Self) !void {
+    fn open(self: *App) !void {
         self.temp_dir = try self.discoverTempDir();
         try self.repo.open(".");
         self.wt_list = try WorktreeList.init(self.allocator, &self.repo);
@@ -97,7 +97,7 @@ const App = struct {
         try std.process.setCurrentDir(self.io, repo_dir);
     }
 
-    fn deinit(self: *Self) void {
+    fn deinit(self: *App) void {
         if (self.branch_list) |branch_list| {
             for (branch_list) |item| {
                 self.allocator.free(item);
@@ -107,31 +107,32 @@ const App = struct {
         }
         self.wt_list.deinit();
         self.repo.close();
+        self.* = undefined;
     }
 
-    fn discoverTempDir(self: *const Self) !std.Io.Dir {
+    fn discoverTempDir(self: *const App) !std.Io.Dir {
         const temp_vars = [_][]const u8{ "TMPDIR", "TEMP", "TMP" };
         inline for (temp_vars) |temp_var| {
             if (self.proc_init.environ_map.get(temp_var)) |temp_path| {
-                return try std.Io.Dir.openDirAbsolute(self.io, temp_path, .{});
+                return std.Io.Dir.openDirAbsolute(self.io, temp_path, .{});
             }
         }
-        return try std.Io.Dir.openDirAbsolute(self.io, "/tmp", .{});
+        return std.Io.Dir.openDirAbsolute(self.io, "/tmp", .{});
     }
 
-    fn writeTempFile(self: *const Self, text: []const u8) !u8 {
+    fn writeTempFile(self: *const App, text: []const u8) !u8 {
         try self.temp_dir.?.writeFile(self.io, .{ .sub_path = "zig-worktree.path", .data = text });
         return 0;
     }
 
-    fn calculateWidth(self: *const Self) u16 {
+    fn calculateWidth(self: *const App) u16 {
         return if (self.term.size.width > 80)
             @intCast(self.term.size.width - @divTrunc(self.term.size.width, 10))
         else
             @intCast(self.term.size.width - 2);
     }
 
-    fn debugPrint(self: *const Self, comptime y: usize, comptime fmt: []const u8, args: anytype) !void {
+    fn debugPrint(self: *const App, comptime y: usize, comptime fmt: []const u8, args: anytype) !void {
         var buf2: [256]u8 = undefined;
         var abuf = AnsiBuffer(256).init();
         abuf.cursorPos(y, 5);
@@ -139,13 +140,15 @@ const App = struct {
         try self.term.stdout.write(abuf.toSlice());
     }
 
-    fn eventLoop(self: *Self) !void {
+    fn eventLoop(self: *App) !void {
         try self.main_sb.draw(self.term.stdout);
 
         var buf: [32]u8 = undefined;
         while (true) {
             const bread = try self.term.read(&buf);
-            try self.debugPrint(5, "[{d}]{{ {x},{x},{x},{x} }}", .{bread, buf[0], buf[1], buf[2], buf[3]});
+            if (builtin.mode == .Debug) {
+                try self.debugPrint(5, "[{d}]{{ {x},{x},{x},{x} }}", .{bread, buf[0], buf[1], buf[2], buf[3]});
+            }
 
             var parsed_num: usize = 0;
             while (parsed_num < bread) {
@@ -179,7 +182,7 @@ const App = struct {
         }
     }
 
-    fn handleMainSb(self: *Self, key: impkey.Key) !u8 {
+    fn handleMainSb(self: *App, key: impkey.Key) !u8 {
         try self.main_sb.onKeyDown(key, self.term.stdout);
         switch (key) {
             KEY_BIND.QUIT1, KEY_BIND.QUIT2 => {
@@ -230,7 +233,7 @@ const App = struct {
         return 1;
     }
 
-    fn handleBranchSb(self: *Self, key: impkey.Key) !u8 {
+    fn handleBranchSb(self: *App, key: impkey.Key) !u8 {
         try self.branch_sb.?.onKeyDown(key, self.term.stdout);
         switch (key) {
             KEY_BIND.QUIT1, KEY_BIND.QUIT2 => {
@@ -292,7 +295,7 @@ const App = struct {
         return 1;
     }
 
-    fn handleSearchInput(self: *Self, key: impkey.Key) !u8 {
+    fn handleSearchInput(self: *App, key: impkey.Key) !u8 {
         const rc = try self.search_input.onKeyDown(key, self.term.stdout);
         if (rc == .CANCEL) {
             try self.search_input.undraw(self.term.stdout);
@@ -317,7 +320,7 @@ const App = struct {
         return 0;
     }
 
-    fn showBranchSelectBox(self: *Self, remote: bool) !void {
+    fn showBranchSelectBox(self: *App, remote: bool) !void {
         if (self.branch_list) |branch_list| {
             for (branch_list) |item| {
                 self.allocator.free(item);
@@ -337,16 +340,14 @@ const App = struct {
 };
 
 const WorktreeList = struct {
-    const Self = @This();
-
     sb_model: select_box.SBModel,
     list: git2.GitWorktreeArrayList,
     str_list: StringArrayList,
     allocator: Allocator,
     max_path_width: usize,
 
-    fn init(allocator: Allocator, repo: *git2.GitRepo) !Self {
-        var self: Self = .{
+    fn init(allocator: Allocator, repo: *git2.GitRepo) !WorktreeList {
+        var self: WorktreeList = .{
             .sb_model = .{
                 .isEmptyFn = &WorktreeList.isEmpty,
                 .lengthFn = &WorktreeList.length,
@@ -375,7 +376,7 @@ const WorktreeList = struct {
         return self;
     }
 
-    fn deinit(self: *Self) void {
+    fn deinit(self: *WorktreeList) void {
         for (self.str_list.items) |item| {
             self.allocator.free(item);
         }
@@ -385,9 +386,10 @@ const WorktreeList = struct {
             item.deinit();
         }
         self.list.deinit(self.allocator);
+        self.* = undefined;
     }
 
-    fn findByBranchName(self: Self, name: []const u8) ?*git2.GitWorktree {
+    fn findByBranchName(self: WorktreeList, name: []const u8) ?*git2.GitWorktree {
         for (self.list.items) |*wt_item| {
             if (std.mem.eql(u8, wt_item.branch_name, name)) {
                 return wt_item;
@@ -396,10 +398,10 @@ const WorktreeList = struct {
         return null;
     }
 
-    fn asSBModel(self: *Self) *select_box.SBModel {
+    fn asSBModel(self: *WorktreeList) *select_box.SBModel {
         return &self.sb_model;
     }
-    fn appendOne(self: *Self, wt: git2.GitWorktree) !void {
+    fn appendOne(self: *WorktreeList, wt: git2.GitWorktree) !void {
         const width = @max(wt.path.len, self.max_path_width + 1);
         const as_text = try formatWorktree(self.allocator, wt, width);
         try self.str_list.append(self.allocator, as_text);
@@ -407,19 +409,19 @@ const WorktreeList = struct {
     }
 
     fn isEmpty(model: *const select_box.SBModel) bool {
-        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
+        const self: *const WorktreeList = @fieldParentPtr("sb_model", model);
         return self.str_list.items.len <= 0;
     }
     fn length(model: *const select_box.SBModel) usize {
-        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
+        const self: *const WorktreeList = @fieldParentPtr("sb_model", model);
         return self.str_list.items.len;
     }
     fn items(model: *select_box.SBModel) [][]const u8 {
-        const self = @as(*Self, @fieldParentPtr("sb_model", model));
+        const self: *WorktreeList = @fieldParentPtr("sb_model", model);
         return self.str_list.items;
     }
     fn orderedRemove(model: *select_box.SBModel, index: usize) void {
-        const self = @as(*Self, @fieldParentPtr("sb_model", model));
+        const self: *WorktreeList = @fieldParentPtr("sb_model", model);
         var wt = self.list.orderedRemove(index);
         wt.deinit();
         const str = self.str_list.orderedRemove(index);
@@ -439,7 +441,7 @@ fn formatWorktree(allocator: Allocator, wt: git2.GitWorktree, width: usize) ![]c
     const cur_path_width = @min(buf.len, wt.path.len);
     @memcpy(buf[0..cur_path_width], wt.path);
     @memset(buf[wt.path.len..max_width], ' ');
-    return try std.fmt.allocPrint(allocator, "{s} {s} [{s}]\n", .{ buf[0..width], wt.oid_as_str[0..6], wt.branch_name });
+    return std.fmt.allocPrint(allocator, "{s} {s} [{s}]\n", .{ buf[0..width], wt.oid_as_str[0..6], wt.branch_name });
 }
 
 fn ynDialog(top: u16, left: u16, text: []const u8, term: *AnsiTerminal) !u8 {

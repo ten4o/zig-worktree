@@ -6,7 +6,7 @@ const Handle = std.Io.File.Handle;
 handle: Handle,
 
 pub fn init(h: Handle) File {
-    return File{.handle = h};
+    return .{.handle = h};
 }
 
 pub fn write(f: File, str: []const u8) !void {

@@ -3,14 +3,13 @@ const ansi = @import("ansi_codes.zig");
 const BOX = ansi.Boxed(ansi.BOXthick);
 
 pub const Box = struct {
-    const Self = @This();
     top: u16,
     left: u16,
     width: u16,
     height: u16,
     title: ?[]const u8,
 
-    pub fn init(top: u16, left: u16, width: u16, height: u16) Self {
+    pub fn init(top: u16, left: u16, width: u16, height: u16) Box {
         return .{
             .top = top,
             .left = left,
@@ -20,7 +19,7 @@ pub const Box = struct {
         };
     }
 
-    pub fn setTitle(self: *Self, title: []const u8) void {
+    pub fn setTitle(self: *Box, title: []const u8) void {
         self.title = title;
     }
 
@@ -39,22 +38,22 @@ pub const Box = struct {
         }
     }
 
-    pub fn draw(self: Self, stdout: anytype) !void {
+    pub fn draw(self: Box, stdout: anytype) !void {
         var buf = AnsiBuffer(256).init();
         buf.cursorPos(self.top, self.left);
         buf.concat(BOX.tl);
 
         try stdout.write(buf.toSlice());
 
-        var borderWidth: usize = self.width - 2;
+        var border_width: usize = self.width - 2;
         if (self.title) |title| {
             try stdout.write(BOX.teeL);
             try stdout.write(title);
             try stdout.write(BOX.teeR);
-            borderWidth -= title.len + 2;
+            border_width -= title.len + 2;
         }
 
-        try drawLine(BOX.hr, borderWidth, stdout);
+        try drawLine(BOX.hr, border_width, stdout);
         try stdout.write(BOX.tr);
         var i: u16 = 1;
         while (i <= self.height - 2) : (i += 1) {
@@ -78,7 +77,7 @@ pub const Box = struct {
         try stdout.write(BOX.br);
     }
 
-    pub fn clear(self: Self, stdout: anytype) !void {
+    pub fn clear(self: Box, stdout: anytype) !void {
         var buf = AnsiBuffer(256).init();
         var i: u16 = 0;
         while (i <= self.height) : (i += 1) {

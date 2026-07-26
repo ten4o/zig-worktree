@@ -1,11 +1,8 @@
 const AnsiBuffer = @import("ansi_buffer.zig").AnsiBuffer;
-const ansi = @import("ansi_codes.zig");
 const Key = @import("key.zig").Key;
 
 pub const InputField = struct {
-    const Self = @This();
-
-    const Event = enum {
+    pub const Event = enum {
         CANCEL,
         COMMIT,
         CONTINUE,
@@ -17,7 +14,7 @@ pub const InputField = struct {
     cur_pos: u16,
     input_buf: [256]u8 = undefined,
 
-    pub fn init() Self {
+    pub fn init() InputField {
         return .{
             .top = 0,
             .left = 0,
@@ -26,14 +23,14 @@ pub const InputField = struct {
         };
     }
 
-    pub fn reset(self: *Self, top: u16, left: u16, width: u16) void {
+    pub fn reset(self: *InputField, top: u16, left: u16, width: u16) void {
         self.top = top;
         self.left = left;
         self.width = width;
         self.cur_pos = 0;
     }
 
-    pub fn draw(self: *const Self, stdout: anytype) !void {
+    pub fn draw(self: *const InputField, stdout: anytype) !void {
         var buf = AnsiBuffer(256).init();
         buf.cursorPos(self.top, self.left);
         buf.fill(" ", self.width);
@@ -43,7 +40,7 @@ pub const InputField = struct {
         _ = try stdout.write(buf.toSlice());
     }
 
-    pub fn undraw(self: *const Self, stdout: anytype) !void {
+    pub fn undraw(self: *const InputField, stdout: anytype) !void {
         var buf = AnsiBuffer(512).init();
         buf.hideCursor();
         buf.cursorPos(self.top, self.left);
@@ -51,11 +48,11 @@ pub const InputField = struct {
         _ = try stdout.write(buf.toSlice());
     }
 
-    pub fn getInput(self: *const Self) []const u8 {
+    pub fn getInput(self: *const InputField) []const u8 {
         return self.input_buf[0..self.cur_pos];
     }
 
-    pub fn onKeyDown(self: *Self, key: Key, stdout: anytype) !Event {
+    pub fn onKeyDown(self: *InputField, key: Key, stdout: anytype) !Event {
         var buf = AnsiBuffer(256).init();
         switch (key) {
             .ESC => return .CANCEL,

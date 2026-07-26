@@ -6,38 +6,35 @@ const Key = @import("key.zig").Key;
 
 //
 pub const SBModel = struct {
-    const Self = @This();
+    isEmptyFn: *const fn (self: *const SBModel) bool,
+    lengthFn: *const fn (self: *const SBModel) usize,
+    itemsFn: *const fn (self: *SBModel) [][]const u8,
+    orderedRemoveFn: *const fn (self: *SBModel, index: usize) void,
+    findFn: *const fn (self: *const SBModel, substr: []const u8, start_index: ?usize) ?usize,
 
-    isEmptyFn: *const fn (self: *const Self) bool,
-    lengthFn: *const fn (self: *const Self) usize,
-    itemsFn: *const fn (self: *Self) [][]const u8,
-    orderedRemoveFn: *const fn (self: *Self, index: usize) void,
-    findFn: *const fn (self: *const Self, substr: []const u8, start_index: ?usize) ?usize,
-
-    pub fn isEmpty(self: *const Self) bool {
+    pub fn isEmpty(self: *const SBModel) bool {
         return self.isEmptyFn(self);
     }
-    pub fn length(self: *const Self) usize {
+    pub fn length(self: *const SBModel) usize {
         return self.lengthFn(self);
     }
-    pub fn items(self: *Self) [][]const u8 {
+    pub fn items(self: *SBModel) [][]const u8 {
         return self.itemsFn(self);
     }
-    pub fn orderedRemove(self: *Self, index: usize) void {
+    pub fn orderedRemove(self: *SBModel, index: usize) void {
         self.orderedRemoveFn(self, index);
     }
-    pub fn find(self: *const Self, substr: []const u8, start_index: ?usize) ?usize {
+    pub fn find(self: *const SBModel, substr: []const u8, start_index: ?usize) ?usize {
         return self.findFn(self, substr, start_index);
     }
 };
 
 // implements SBModel
 pub const StringSliceModel = struct {
-    const Self = @This();
     sb_model: SBModel,
     str_slice: [][]const u8,
 
-    pub fn init(str_slice: [][]const u8) Self {
+    pub fn init(str_slice: [][]const u8) StringSliceModel {
         return .{
             .sb_model = .{
                 .isEmptyFn = isEmpty,
@@ -50,15 +47,15 @@ pub const StringSliceModel = struct {
         };
     }
     pub fn isEmpty(model: *const SBModel) bool {
-        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
+        const self: *const StringSliceModel = @fieldParentPtr("sb_model", model);
         return self.str_slice.len <= 0;
     }
     pub fn length(model: *const SBModel) usize {
-        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
+        const self: *const StringSliceModel = @fieldParentPtr("sb_model", model);
         return self.str_slice.len;
     }
     pub fn items(model: *SBModel) [][]const u8 {
-        const self = @as(*Self, @fieldParentPtr("sb_model", model));
+        const self: *StringSliceModel = @fieldParentPtr("sb_model", model);
         return self.str_slice;
     }
     pub fn orderedRemove(model: *SBModel, index: usize) void {
@@ -67,7 +64,7 @@ pub const StringSliceModel = struct {
         std.debug.panic("Not implemented!", .{});
     }
     pub fn find(model: *const SBModel, substr: []const u8, start_index: ?usize) ?usize {
-        const self = @as(*const Self, @fieldParentPtr("sb_model", model));
+        const self: *const StringSliceModel = @fieldParentPtr("sb_model", model);
 
         var indx: usize = 0;
         var end_index: usize = self.str_slice.len;
@@ -78,7 +75,7 @@ pub const StringSliceModel = struct {
         }
 
         while (indx != end_index) {
-            if (std.mem.indexOf(u8, self.str_slice[indx], substr)) |_| {
+            if (std.mem.find(u8, self.str_slice[indx], substr)) |_| {
                 return indx;
             }
             indx = (indx + 1) % self.str_slice.len;
@@ -88,8 +85,6 @@ pub const StringSliceModel = struct {
 };
 
 pub const SelectBox = struct {
-    const Self = @This();
-
     box: Box,
     model: *SBModel,
     selected: usize,
@@ -99,7 +94,7 @@ pub const SelectBox = struct {
     key_up: Key = undefined,
     key_down: Key = undefined,
 
-    pub fn init(top: u16, left: u16, width: u16, max_height: u16, model: *SBModel) Self {
+    pub fn init(top: u16, left: u16, width: u16, max_height: u16, model: *SBModel) SelectBox {
         var height = max_height - 4;
         if (height > model.length()) {
             height = @intCast(model.length());
@@ -120,46 +115,46 @@ pub const SelectBox = struct {
         };
     }
 
-    pub fn setTitle(self: *Self, text: []const u8) *Self {
+    pub fn setTitle(self: *SelectBox, text: []const u8) *SelectBox {
         self.box.setTitle(text);
         return self;
     }
 
-    pub fn setEmptyText(self: *Self, text: []const u8) *Self {
+    pub fn setEmptyText(self: *SelectBox, text: []const u8) *SelectBox {
         self.empty_text = text;
         return self;
     }
 
-    pub fn setKeys(self: *Self, comptime key_up: Key, comptime key_down: Key) *Self {
+    pub fn setKeys(self: *SelectBox, comptime key_up: Key, comptime key_down: Key) *SelectBox {
         self.key_up = key_up;
         self.key_down = key_down;
         return self;
     }
 
-    pub fn isEmpty(self: *const Self) bool {
+    pub fn isEmpty(self: *const SelectBox) bool {
         return self.model.isEmpty();
     }
 
-    pub fn onNewRow(self: *Self) void {
+    pub fn onNewRow(self: *SelectBox) void {
         // TODO: if height too large then don't increase
         self.box.height += 1;
         self.view_size += 1;
     }
 
-    pub fn getSelectedIndex(self: *const Self) usize {
+    pub fn getSelectedIndex(self: *const SelectBox) usize {
         return self.selected + self.view_offset;
     }
 
-    pub fn selectByIndex(self: *Self, index: usize) void {
+    pub fn selectByIndex(self: *SelectBox, index: usize) void {
         self.view_offset = @divTrunc(index, self.view_size) * self.view_size;
         self.selected = index % self.view_size;
     }
 
-    pub fn getSelectedItem(self: *const Self) []const u8 {
+    pub fn getSelectedItem(self: *const SelectBox) []const u8 {
         return self.model.items()[self.getSelectedIndex()];
     }
 
-    pub fn deleteSelected(self: *Self) void {
+    pub fn deleteSelected(self: *SelectBox) void {
         if (self.isEmpty()) return;
         const num_items = self.model.length();
         _ = self.model.orderedRemove(self.getSelectedIndex());
@@ -176,7 +171,7 @@ pub const SelectBox = struct {
         }
     }
 
-    pub fn draw(self: *Self, stdout: anytype) !void {
+    pub fn draw(self: *SelectBox, stdout: anytype) !void {
         var buf = AnsiBuffer(256).init();
         try self.box.draw(stdout);
 
@@ -204,7 +199,7 @@ pub const SelectBox = struct {
         }
     }
 
-    pub fn onKeyDown(self: *Self, ch: Key, stdout: anytype) !void {
+    pub fn onKeyDown(self: *SelectBox, ch: Key, stdout: anytype) !void {
         if (self.isEmpty()) return;
 
         const num_items = self.model.length();

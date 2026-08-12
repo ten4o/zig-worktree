@@ -99,15 +99,15 @@ pub fn build(b: *std.Build) void {
 fn addPaths(exe: *std.Build.Step.Compile, b: *std.Build) void {
     switch (builtin.target.os.tag) {
         .windows => {
-            exe.addIncludePath(b.path("./deps/include"));
-            exe.addLibraryPath(b.path("./deps/lib"));
+            exe.root_module.addIncludePath(b.path("./deps/include"));
+            exe.root_module.addLibraryPath(b.path("./deps/lib"));
         },
         .freebsd, .openbsd, .netbsd, .linux => {
             // use system paths
         },
         .macos => {
-            exe.addIncludePath(.{ .cwd_relative = "/opt/homebrew/include" });
-            exe.addLibraryPath(.{ .cwd_relative = "/opt/homebrew/lib" });
+            exe.root_module.addIncludePath(.{ .cwd_relative = "/opt/homebrew/include" });
+            exe.root_module.addLibraryPath(.{ .cwd_relative = "/opt/homebrew/lib" });
         },
         else => {
             @compileError("Platform is not supported!");

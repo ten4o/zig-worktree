@@ -96,8 +96,8 @@ pub const SelectBox = struct {
     view_offset: usize,
     view_size: usize,
     empty_text: []const u8,
-    key_up: Key = undefined,
-    key_down: Key = undefined,
+    key_up: Key = .UNKNOWN,
+    key_down: Key = .UNKNOWN,
 
     pub fn init(top: u16, left: u16, width: u16, max_height: u16, model: *SBModel) Self {
         var height = max_height - 4;

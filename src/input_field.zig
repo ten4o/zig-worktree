@@ -12,7 +12,7 @@ pub const InputField = struct {
     left: u16,
     width: u16,
     cur_pos: u16,
-    input_buf: [256]u8 = undefined,
+    input_buf: [256]u8,
 
     pub fn init() InputField {
         return .{
@@ -20,6 +20,7 @@ pub const InputField = struct {
             .left = 0,
             .width = 0,
             .cur_pos= 0,
+            .input_buf = undefined,
         };
     }
 

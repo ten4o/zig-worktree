@@ -42,7 +42,7 @@ pub const GitWorktree = struct {
     name: []const u8,
     path: []const u8,
     branch_name: []const u8,
-    oid_as_str: [16]u8 = undefined,
+    oid_as_str: [16]u8,
     wt: ?*c.git_worktree = null,
     ref: ?*c.git_reference = null,
 
@@ -103,7 +103,14 @@ pub const GitRepo = struct {
 
     pub fn open(self: *Self, path: []const u8) (Allocator.Error || GitError)!void {
         var repo: ?*c.git_repository = null;
-        var rc = c.git_repository_open(&repo, path.ptr);
+
+        var repo_root: c.git_buf = .{ .ptr = null, .size = 0, .reserved = 0 };
+
+        var rc = c.git_repository_discover(&repo_root, path.ptr, 0, null);
+        try translateError(rc);
+        defer c.git_buf_dispose(&repo_root);
+
+        rc = c.git_repository_open(&repo, repo_root.ptr);
         try translateError(rc);
         defer c.git_repository_free(repo);
 
@@ -176,7 +183,7 @@ pub const GitRepo = struct {
         try translateError(rc);
         defer c.git_reference_free(add_opt.ref);
 
-        var wt: GitWorktree = .{ .name = undefined, .path = undefined, .branch_name = undefined };
+        var wt: GitWorktree = .{ .name = undefined, .path = undefined, .branch_name = undefined, .oid_as_str = undefined };
         rc = c.git_worktree_add(&wt.wt, self.repo, name.ptr, path.ptr, &add_opt);
         try translateError(rc);
 

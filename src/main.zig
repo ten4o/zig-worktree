@@ -50,8 +50,8 @@ const App = struct {
     br_sb_model: ?StringSliceModel,
     exit_code: u8 = 1,
     remote_bl: bool = false,
-    width: u16 = undefined,
-    left: u16 = undefined,
+    width: u16 = 0,
+    left: u16 = 0,
     search_input: InputField,
     last_found_index: ?usize = null,
 

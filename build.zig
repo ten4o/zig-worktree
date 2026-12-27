@@ -8,8 +8,7 @@ pub fn build(b: *std.Build) void {
         const current_zig = builtin.zig_version;
         const min_zig = std.SemanticVersion.parse(minimum_build_zig_version) catch unreachable; // Merge pull request #16446 from MasterQ32/buildsystem_rename_orgy
         if (current_zig.order(min_zig) == .gt) {
-            @compileError(std.fmt.comptimePrint("Your Zig version {d}.{d}.{d} is not {d}.{d}.{d} which is the required version. {}",
-                .{ current_zig.major, current_zig.minor, current_zig.patch, min_zig.major, min_zig.minor, min_zig.patch, current_zig }));
+            @compileError(std.fmt.comptimePrint("Your Zig version {d}.{d}.{d} is not {d}.{d}.{d} which is the required version. {}", .{ current_zig.major, current_zig.minor, current_zig.patch, min_zig.major, min_zig.minor, min_zig.patch, current_zig }));
         }
     }
 
@@ -35,9 +34,9 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .link_libc = true,
         .optimize = optimize,
-            .imports = &.{
-                .{ .name = "c", .module = translate_c.createModule() },
-            },
+        .imports = &.{
+            .{ .name = "c", .module = translate_c.createModule() },
+        },
     });
 
     // Here we define an executable. An executable needs to have a root module
@@ -90,9 +89,7 @@ pub fn build(b: *std.Build) void {
 
     // This allows the user to pass arguments to the application in the build
     // command itself, like this: `zig build run -- arg1 arg2 etc`
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 }
 
 // add `include` and `lib` paths

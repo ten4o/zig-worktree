@@ -225,7 +225,7 @@ pub const GitRepo = struct {
                 rc = c.git_branch_name(&branch_name, ref);
                 try translateError(rc);
 
-                list[indx] = try self.allocator.dupeZ(u8, std.mem.sliceTo(branch_name, 0));
+                list[indx] = try self.allocator.dupeSentinel(u8, std.mem.sliceTo(branch_name, 0), 0);
             }
             indx += 1;
         }

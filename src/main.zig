@@ -146,7 +146,7 @@ const App = struct {
         var buf: [32]u8 = undefined;
         while (true) {
             const bread = try self.term.read(&buf);
-            if (builtin.mode == .Debug) {
+            if (builtin.mode == .debug) {
                 try self.debugPrint(5, "[{d}]{{ {x},{x},{x},{x} }}", .{bread, buf[0], buf[1], buf[2], buf[3]});
             }
 
@@ -476,7 +476,7 @@ fn deriveLocalBranchName(branch_name: []const u8) []const u8 {
 }
 
 fn deriveWorktreeName(allocator: Allocator, branch_name: []const u8) ![]const u8 {
-    const name = try allocator.dupeZ(u8, branch_name);
+    const name = try allocator.dupeSentinel(u8, branch_name, 0);
     for (name) |*ch| {
         if (ch.* == '/' or ch.* == '\\') {
             ch.* = '-';
